@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simple Integration Calculator</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/mathjs/11.8.0/math.js"></script>
+    <script src="https://cdn.plot.ly/plotly-2.24.1.min.js"></script>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #f4f7f6;
+            color: #333;
+            max-width: 900px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        .container {
+            background: white;
+            padding: 25px;
+            border-radius: 12px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.05);
+        }
+        .controls {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 15px;
+            margin-bottom: 20px;
+            align-items: center;
+        }
+        .input-group {
+            display: flex;
+            flex-direction: column;
+        }
+        input {
+            padding: 10px;
+            font-size: 16px;
+            border: 1px solid #ccc;
+            border-radius: 6px;
+        }
+        input[type="text"] { width: 200px; }
+        input[type="number"] { width: 80px; }
+        .result-box {
+            font-size: 1.2em;
+            font-weight: bold;
+            color: #2c3e50;
+            padding: 10px 15px;
+            background: #eafaf1;
+            border-left: 4px solid #2ecc71;
+            border-radius: 4px;
+        }
+        #plot {
+            width: 100%;
+            height: 500px;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>Definite Integral Calculator</h2>
+    
+    <div class="controls">
+        <div class="input-group">
+            <label for="function">Function f(x) =</label>
+            <input type="text" id="function" value="sin(x) + 2">
+        </div>
+        <div class="input-group">
+            <label for="lowerBound">Lower Bound (a)</label>
+            <input type="number" id="lowerBound" value="0" step="0.5">
+        </div>
+        <div class="input-group">
+            <label for="upperBound">Upper Bound (b)</label>
+            <input type="number" id="upperBound" value="5" step="0.5">
+        </div>
+    </div>
+
+    <div class="result-box" id="resultText">Area = Calculating...</div>
+    
+    <div id="plot"></div>
+</div>
+
+<script>
+    // Variables for the inputs
+    const funcInput = document.getElementById('function');
+    const lowerInput = document.getElementById('lowerBound');
+    const upperInput = document.getElementById('upperBound');
+    const resultText = document.getElementById('resultText');
+
+    // Attach event listeners to update graph on change
+    [funcInput, lowerInput, upperInput].forEach(el => {
+        el.addEventListener('input', updateCalculator);
+    });
+
+    // Numerical Integration (Trapezoidal Rule)
+    function calculateIntegral(expr, a, b, n = 1000) {
+        let sum = 0;
+        const dx = (b - a) / n;
+        for (let i = 0; i < n; i++) {
+            const x1 = a + i * dx;
+            const x2 = a + (i + 1) * dx;
+            const y1 = expr.evaluate({x: x1});
+            const y2 = expr.evaluate({x: x2});
+            sum += 0.5 * (y1 + y2) * dx;
+        }
+        return sum;
+    }
+
+    function updateCalculator() {
+        const funcStr = funcInput.value;
+        const a = parseFloat(lowerInput.value);
+        const b = parseFloat(upperInput.value);
+
+        if (isNaN(a) || isNaN(b)) return;
+
+        try {
+            // Compile the math expression
+            const expr = math.compile(funcStr);
+            
+            // Calculate Area
+            const area = calculateIntegral(expr, a, b);
+            resultText.innerText = `Area = ${area.toFixed(4)}`;
+
+            // Generate Data for the Graph
+            const xValues = [];
+            const yValues = [];
+            const fillX = [];
+            const fillY = [];
+
+            // Graph domain logic (pad the view bounds slightly)
+            const viewMin = Math.min(a - 2, -5);
+            const viewMax = Math.max(b + 2, 5);
+            const step = (viewMax - viewMin) / 500;
+
+            for (let x = viewMin; x <= viewMax; x += step) {
+                const y = expr.evaluate({x: x});
+                xValues.push(x);
+                yValues.push(y);
+
+                // Collect points specifically for the shaded area
+                if (x >= a && x <= b) {
+                    fillX.push(x);
+                    fillY.push(y);
+                }
+            }
+
+            // Also ensure exact bounds are in the fill arrays for clean edges
+            fillX.unshift(a); fillY.unshift(expr.evaluate({x: a}));
+            fillX.push(b); fillY.push(expr.evaluate({x: b}));
+
+            // Plotly Traces
+            const mainLine = {
+                x: xValues,
+                y: yValues,
+                type: 'scatter',
+                mode: 'lines',
+                line: {color: '#2980b9', width: 2},
+                name: 'f(x)'
+            };
+
+            const shadedArea = {
+                x: fillX,
+                y: fillY,
+                fill: 'tozeroy',
+                type: 'scatter',
+                mode: 'none',
+                fillcolor: 'rgba(46, 204, 113, 0.4)',
+                name: 'Integral Area'
+            };
+
+            const layout = {
+                margin: { t: 20, b: 40, l: 40, r: 20 },
+                xaxis: { zeroline: true, zerolinecolor: '#999' },
+                yaxis: { zeroline: true, zerolinecolor: '#999' },
+                showlegend: false
+            };
+
+            Plotly.newPlot('plot', [mainLine, shadedArea], layout, {responsive: true});
+
+        } catch (err) {
+            // If the user types an invalid function (like just "x+"), fail gracefully
+            resultText.innerText = "Invalid Function";
+        }
+    }
+
+    // Initial render
+    updateCalculator();
+</script>
+
+</body>
+</html>
